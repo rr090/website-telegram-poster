@@ -1,74 +1,74 @@
 
-# Автоматический публикатор контента
+# Automated Content Publisher
 
-Скрипт на Python, который по расписанию публикует контент в Telegram-каналы и обновляет данные на сайте через FTP.
+A Python script that publishes content to Telegram channels on a schedule and updates website data via FTP.
 
-## Как это работает
+## How It Works
 
-1. Вы редактируете JSON-файлы на Google Диске (цитаты, объявления, еженедельные публикации, расписание).
-2. GitHub Actions каждые 30 минут проверяет файлы по прямым ссылкам.
-3. Скрипт `publish.py` определяет, что нужно опубликовать в текущий момент времени.
-4. Контент отправляется в Telegram-каналы и одновременно обновляется файл `site-data.json` на FTP-хостинге.
-5. Ваш сайт читает `site-data.json` и показывает актуальную информацию.
+1. You edit JSON files on Google Drive (quotes, announcements, weekly posts, schedule).
+2. GitHub Actions checks the files via direct links every 30 minutes.
+3. The `publish.py` script determines what needs to be published at the current time.
+4. Content is sent to Telegram channels and the `site-data.json` file is simultaneously updated on the FTP hosting.
+5. Your website reads `site-data.json` and displays the current information.
 
-## Структура репозитория
+## Repository Structure
 
 ```
 .github/
   workflows/
-    publish.yml        # Настройка автоматического запуска
+    publish.yml        # Automatic run configuration
 scripts/
-  publish.py           # Основной скрипт публикации
-state.json             # Служебный файл состояния (создаётся автоматически)
-README.md              # Этот файл
+  publish.py           # Main publishing script
+state.json             # Service state file (created automatically)
+README.md              # This file
 ```
 
-## Файлы на Google Диске
+## Files on Google Drive
 
-Вам нужно создать 4 JSON-файла на Google Диске и сделать их доступными по прямым ссылкам:
+You need to create 4 JSON files on Google Drive and make them available via direct links:
 
-| Файл | Назначение |
-|------|-----------|
-| `schedule.json` | Расписание публикаций (часовой пояс, время, включение/выключение блоков) |
-| `quotes.json` | Массив цитат (из них случайно выбирается одна на день) |
-| `announcements.json` | Массив объявлений (публикуются все сразу) |
-| `weekly.json` | Еженедельные публикации по дням недели и времени |
+| File | Purpose |
+|------|---------|
+| `schedule.json` | Publishing schedule (timezone, times, enable/disable blocks) |
+| `quotes.json` | Array of quotes (one is randomly selected per day) |
+| `announcements.json` | Array of announcements (all published at once) |
+| `weekly.json` | Weekly posts by day of the week and time |
 
-## Настройка GitHub
+## GitHub Setup
 
-### 1. Секреты (Settings → Secrets and variables → Actions)
+### 1. Secrets (Settings → Secrets and variables → Actions)
 
-Добавьте следующие секреты:
+Add the following secrets:
 
-| Имя секрета | Что вписать |
-|-------------|-------------|
-| `TELEGRAM_BOT_TOKEN` | Токен вашего Telegram-бота от @BotFather |
-| `TELEGRAM_CHAT_ID` | ID первого Telegram-канала/чата |
-| `TELEGRAM_CHAT_ID_2` | ID второго Telegram-канала/чата (необязательно) |
-| `FTP_HOST` | Адрес FTP-сервера вашего хостинга |
-| `FTP_USER` | Логин FTP |
-| `FTP_PASSWORD` | Пароль FTP |
-| `FTP_DIR` | Папка на FTP, куда загружать `site-data.json` |
-| `SOURCE_QUOTES_URL` | Прямая ссылка на `quotes.json` с Google Диска |
-| `SOURCE_ANNOUNCEMENTS_URL` | Прямая ссылка на `announcements.json` с Google Диска |
-| `SOURCE_WEEKLY_URL` | Прямая ссылка на `weekly.json` с Google Диска |
-| `SCHEDULE_URL` | Прямая ссылка на `schedule.json` с Google Диска |
+| Secret Name | What to Enter |
+|-------------|---------------|
+| `TELEGRAM_BOT_TOKEN` | Your Telegram bot token from @BotFather |
+| `TELEGRAM_CHAT_ID` | ID of the first Telegram channel/chat |
+| `TELEGRAM_CHAT_ID_2` | ID of the second Telegram channel/chat (optional) |
+| `FTP_HOST` | Address of your hosting FTP server |
+| `FTP_USER` | FTP login |
+| `FTP_PASSWORD` | FTP password |
+| `FTP_DIR` | FTP folder where to upload `site-data.json` |
+| `SOURCE_QUOTES_URL` | Direct link to `quotes.json` on Google Drive |
+| `SOURCE_ANNOUNCEMENTS_URL` | Direct link to `announcements.json` on Google Drive |
+| `SOURCE_WEEKLY_URL` | Direct link to `weekly.json` on Google Drive |
+| `SCHEDULE_URL` | Direct link to `schedule.json` on Google Drive |
 
-**Формат прямых ссылок Google Диска:**
+**Google Drive direct link format:**
 ```
-https://drive.google.com/uc?export=download&id=ВАШ_ID_ФАЙЛА
+https://drive.google.com/uc?export=download&id=YOUR_FILE_ID
 ```
 
-**Важно:** все файлы на Google Диске должны иметь доступ **«Все, у кого есть ссылка»** (роль «Читатель»).
+**Important:** all files on Google Drive must have access set to **"Anyone with the link"** (role "Viewer").
 
-### 2. Права workflow
+### 2. Workflow Permissions
 
-Перейдите в **Settings → Actions → General** и в разделе **Workflow permissions** выберите:
+Go to **Settings → Actions → General** and in the **Workflow permissions** section select:
 - ✅ **Read and write permissions**
 
-Без этого шаг `Commit state` не сможет сохранять файл `state.json`.
+Without this, the `Commit state` step will not be able to save the `state.json` file.
 
-## Формат JSON-файлов
+## JSON File Formats
 
 ### schedule.json
 ```json
@@ -91,27 +91,27 @@ https://drive.google.com/uc?export=download&id=ВАШ_ID_ФАЙЛА
 ### quotes.json
 ```json
 [
-  "Первая цитата...",
-  "Вторая цитата...",
-  "Третья цитата..."
+  "First quote...",
+  "Second quote...",
+  "Third quote..."
 ]
 ```
 
 ### announcements.json
 ```json
 [
-  "Текст объявления 1",
-  "Текст объявления 2"
+  "Announcement text 1",
+  "Announcement text 2"
 ]
 ```
-Пустой массив `[]` означает, что блок объявлений на сайте нужно очистить.
+An empty array `[]` means the announcements block on the website should be cleared.
 
 ### weekly.json
 ```json
 {
   "monday": [
-    {"time": "09:00", "text": "Текст на утро понедельника"},
-    {"time": "17:00", "text": "Текст на вечер понедельника"}
+    {"time": "09:00", "text": "Monday morning text"},
+    {"time": "17:00", "text": "Monday evening text"}
   ],
   "tuesday": [...],
   "wednesday": [...],
@@ -122,47 +122,47 @@ https://drive.google.com/uc?export=download&id=ВАШ_ID_ФАЙЛА
 }
 ```
 
-## Логика публикации
+## Publishing Logic
 
-- Скрипт запускается каждые 30 минут (cron `*/30 * * * *`).
-- В каждом запуске проверяется текущее время в указанном часовом поясе.
-- Если время попадает в окно ±55 минут от запланированного слота и для этого дня/времени ещё нет отметки в `state.json` — контент публикуется.
-- **Цитаты:** на каждый день выбирается одна случайная цитата и используется во всех слотах этого дня. На следующий день — новая.
-- **Объявления:** синхронизируются с сайтом в каждом запуске. В Telegram отправляются только в запланированные слоты.
-- **Еженедельные публикации:** берутся по дню недели и времени.
+- The script runs every 30 minutes (cron `*/30 * * * *`).
+- On each run, it checks the current time in the specified timezone.
+- If the time falls within a ±55 minute window of a scheduled slot and there is no record for this day/time in `state.json` yet — the content is published.
+- **Quotes:** one random quote is selected per day and used in all slots of that day. A new one is selected the next day.
+- **Announcements:** synchronized with the website on every run. Sent to Telegram only at scheduled slots.
+- **Weekly posts:** taken by day of the week and time.
 
-## Файл site-data.json на сайте
+## site-data.json File on the Website
 
-Скрипт создаёт/обновляет на FTP файл `site-data.json` со следующей структурой:
+The script creates/updates a `site-data.json` file on the FTP with the following structure:
 ```json
 {
-  "quote": "Текущая цитата дня",
-  "announcements": ["Объявление 1", "Объявление 2"],
-  "weekly": "Текст текущей еженедельной публикации"
+  "quote": "Current quote of the day",
+  "announcements": ["Announcement 1", "Announcement 2"],
+  "weekly": "Text of the current weekly post"
 }
 ```
 
-Ваш PHP-скрипт на сайте должен читать этот файл и отображать данные.
+Your PHP script on the website should read this file and display the data.
 
-## Ручной запуск
+## Manual Run
 
-Чтобы проверить работу без ожидания cron:
-1. Перейдите во вкладку **Actions** в репозитории.
-2. Выберите workflow **Publish scheduled content**.
-3. Нажмите **Run workflow → Run workflow**.
-4. В логах будет видно, что было опубликовано и загружено.
+To test the workflow without waiting for cron:
+1. Go to the **Actions** tab in the repository.
+2. Select the **Publish scheduled content** workflow.
+3. Click **Run workflow → Run workflow**.
+4. The logs will show what was published and uploaded.
 
-## Локальный HTML-редактор
+## Local HTML Editor
 
-Для удобного редактирования JSON-файлов с телефона используется локальный HTML-файл (не часть репозитория). Он позволяет:
-- Загружать существующие JSON или текстовые файлы.
-- Редактировать данные в удобных полях без работы с кодом.
-- Массово менять время или текст для всех дней недели.
-- Экспортировать готовые JSON-файлы для загрузки на Google Диск.
+A local HTML file (not part of the repository) is used for convenient editing of JSON files from a phone. It allows you to:
+- Load existing JSON or text files.
+- Edit data in user-friendly fields without working with code.
+- Mass-change time or text for all days of the week.
+- Export ready JSON files for uploading to Google Drive.
 
-## Полезные ссылки
+## Useful Links
 
 - [Telegram Bot API](https://core.telegram.org/bots/api)
-- [Google Drive — прямые ссылки на файлы](https://sites.google.com/site/gdocs2direct/)
-- [GitHub Actions — документация](https://docs.github.com/en/actions)
+- [Google Drive — Direct File Links](https://sites.google.com/site/gdocs2direct/)
+- [GitHub Actions — Documentation](https://docs.github.com/en/actions)
 ```
