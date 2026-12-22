@@ -1,5 +1,4 @@
 
-```markdown
 # Автоматический публикатор контента
 
 Скрипт на Python, который по расписанию публикует контент в Telegram-каналы и обновляет данные на сайте через FTP.
@@ -167,4 +166,3 @@ https://drive.google.com/uc?export=download&id=ВАШ_ID_ФАЙЛА
 - [Google Drive — прямые ссылки на файлы](https://sites.google.com/site/gdocs2direct/)
 - [GitHub Actions — документация](https://docs.github.com/en/actions)
 ```
-
