@@ -3,7 +3,6 @@ import io
 import json
 import random
 import time
-import hashlib
 import urllib.request
 import urllib.parse
 import ftplib
@@ -36,8 +35,12 @@ def log(msg):
 def load_json_from_url(url):
     req = urllib.request.Request(url, headers={"User-Agent": "github-actions-publisher/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw)
+        ctype = resp.headers.get("Content-Type", "")
+        raw = resp.read().decode("utf-8", errors="replace")
+    log(f"url={url} ctype={ctype} len={len(raw)} head={raw[:200]!r}")
+    if "html" in ctype.lower() or raw.lstrip().startswith("<"):
+        raise ValueError(f"Expected JSON but got HTML from {url}. Content-Type={ctype}")
+    return json.loads(raw)
 
 
 def load_state():
@@ -75,7 +78,8 @@ def send_telegram(text, chat_id):
     }).encode("utf-8")
     req = urllib.request.Request(url, data=payload)
     with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        body = resp.read().decode("utf-8", errors="replace")
+    log(f"telegram response: {body[:300]}")
 
 
 def send_telegram_both(text):
@@ -108,10 +112,14 @@ def download_site_data():
         buf = io.BytesIO()
         try:
             ftp.retrbinary("RETR site-data.json", buf.write)
-            data = json.loads(buf.getvalue().decode("utf-8"))
+            raw = buf.getvalue().decode("utf-8", errors="replace")
+            log(f"ftp downloaded site-data.json len={len(raw)}")
+            data = json.loads(raw)
         except ftplib.error_perm:
+            log("site-data.json not found on FTP, using default")
             data = default
         except (json.JSONDecodeError, UnicodeDecodeError):
+            log("site-data.json invalid JSON, using default")
             data = default
         try:
             ftp.quit()
