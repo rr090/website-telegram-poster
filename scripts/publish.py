@@ -3,6 +3,7 @@ import io
 import json
 import random
 import time
+import hashlib
 import urllib.request
 import urllib.parse
 import ftplib
@@ -22,8 +23,7 @@ SOURCE_WEEKLY_URL = os.environ["SOURCE_WEEKLY_URL"]
 SCHEDULE_URL = os.environ["SCHEDULE_URL"]
 
 STATE_FILE = "state.json"
-TOLERANCE_MINUTES = 55
-MAX_PUBLISHED_KEYS = 200
+MAX_PUBLISHED_KEYS = 300
 MAX_QUOTE_DAYS = 7
 DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -52,10 +52,16 @@ def load_state():
                     data.setdefault("published_keys", [])
                     data.setdefault("daily_quotes", {})
                     data.setdefault("timezone", "Europe/Moscow")
+                    data.setdefault("announcement_published_at", {})
                     return data
         except Exception as e:
             log(f"state load error: {e}")
-    return {"published_keys": [], "daily_quotes": {}, "timezone": "Europe/Moscow"}
+    return {
+        "published_keys": [],
+        "daily_quotes": {},
+        "timezone": "Europe/Moscow",
+        "announcement_published_at": {},
+    }
 
 
 def save_state(state):
@@ -161,18 +167,15 @@ def upload_site_data(data, retries=3):
     return False
 
 
-def find_matching_slot(scheduled_hhmm, now_local, tolerance_minutes):
+def same_day_target(scheduled_hhmm, now_local):
     try:
         h, m = map(int, scheduled_hhmm.split(":"))
     except Exception:
         return None
-    for day_offset in (0, -1):
-        base = now_local + timedelta(days=day_offset)
-        target = base.replace(hour=h, minute=m, second=0, microsecond=0)
-        diff = (now_local - target).total_seconds() / 60.0
-        if 0 <= diff <= tolerance_minutes:
-            return target
-    return None
+    target = now_local.replace(hour=h, minute=m, second=0, microsecond=0)
+    if now_local < target:
+        return None
+    return target
 
 
 def get_times(cfg):
@@ -194,8 +197,8 @@ def handle_quotes(schedule, state, now_local, site_data):
         return
 
     for time_str in times:
-        target = find_matching_slot(time_str, now_local, TOLERANCE_MINUTES)
-        if not target:
+        target = same_day_target(time_str, now_local)
+        if target is None:
             continue
         key = f"quotes:{target.strftime('%Y-%m-%d')}:{time_str}"
         if key in state["published_keys"]:
@@ -227,6 +230,46 @@ def handle_quotes(schedule, state, now_local, site_data):
         log(f"published quote for {date_key} {time_str}")
 
 
+def normalize_announcements(data):
+    if isinstance(data, dict):
+        items = data.get("announcements") or []
+    elif isinstance(data, list):
+        items = data
+    else:
+        items = []
+    result = []
+    for item in items:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                result.append({"id": None, "text": text, "ttlHours": None})
+        elif isinstance(item, dict):
+            text = str(item.get("text", "")).strip()
+            if text:
+                result.append({
+                    "id": item.get("id"),
+                    "text": text,
+                    "ttlHours": item.get("ttlHours"),
+                })
+    return result
+
+
+def normalize_weekly_day(raw):
+    entries = []
+    if isinstance(raw, dict):
+        for time_str, text in raw.items():
+            if isinstance(time_str, str) and isinstance(text, str) and text.strip():
+                entries.append({"time": time_str, "text": text})
+    elif isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                time_str = item.get("time")
+                text = item.get("text")
+                if isinstance(time_str, str) and isinstance(text, str) and text.strip():
+                    entries.append({"time": time_str, "text": text})
+    return entries
+
+
 def handle_announcements(schedule, state, now_local, site_data):
     cfg = schedule.get("announcements") or {}
     if not cfg.get("enabled"):
@@ -238,34 +281,51 @@ def handle_announcements(schedule, state, now_local, site_data):
         log(f"announcements fetch error: {e}")
         return
 
-    if isinstance(data, dict):
-        items = data.get("announcements") or []
-    elif isinstance(data, list):
-        items = data
-    else:
-        items = []
-    items = [str(x) for x in items if isinstance(x, (str, int, float)) and str(x).strip()]
+    items = normalize_announcements(data)
+    publish_times = state.setdefault("announcement_published_at", {})
 
-    site_data["announcements"] = items
+    active = []
+    for item in items:
+        key = item["id"] or "h_" + hashlib.md5(item["text"].encode("utf-8")).hexdigest()[:8]
+        published_at_str = publish_times.get(key)
+        if published_at_str:
+            try:
+                published_at = datetime.fromisoformat(published_at_str)
+                if published_at.tzinfo is None:
+                    published_at = published_at.replace(tzinfo=now_local.tzinfo)
+                ttl = item["ttlHours"]
+                if ttl is not None:
+                    age_hours = (now_local - published_at).total_seconds() / 3600.0
+                    if age_hours >= ttl:
+                        log(f"announcement {key} expired ({age_hours:.1f}h >= {ttl}h)")
+                        continue
+            except Exception as e:
+                log(f"ttl parse error for {key}: {e}")
+        active.append({**item, "_key": key})
 
-    if not items:
+    site_data["announcements"] = [item["text"] for item in active]
+
+    if not active:
         return
 
-    text = "\n\n".join(items)
+    text = "\n\n".join([item["text"] for item in active])
     times = get_times(cfg)
     if not times:
         return
 
     for time_str in times:
-        target = find_matching_slot(time_str, now_local, TOLERANCE_MINUTES)
-        if not target:
+        target = same_day_target(time_str, now_local)
+        if target is None:
             continue
         key = f"announcements:{target.strftime('%Y-%m-%d')}:{time_str}"
         if key in state["published_keys"]:
             continue
         send_telegram_both(text)
         state["published_keys"].append(key)
-        log(f"published announcement for {target.strftime('%Y-%m-%d')} {time_str}")
+        for item in active:
+            if item["_key"] not in publish_times:
+                publish_times[item["_key"]] = now_local.isoformat()
+        log(f"published announcements for {target.strftime('%Y-%m-%d')} {time_str}")
 
 
 def handle_weekly(schedule, state, now_local, site_data):
@@ -283,30 +343,28 @@ def handle_weekly(schedule, state, now_local, site_data):
         return
 
     published_text = None
+    today_day = DAY_NAMES[now_local.weekday()]
 
-    for day_name in DAY_NAMES:
-        entries = data.get(day_name) or []
-        if not isinstance(entries, list):
+    raw = data.get(today_day)
+    if raw is None:
+        log(f"no weekly data for {today_day}")
+        return
+
+    entries = normalize_weekly_day(raw)
+
+    for entry in entries:
+        time_str = entry["time"]
+        text = entry["text"]
+        target = same_day_target(time_str, now_local)
+        if target is None:
             continue
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            time_str = entry.get("time")
-            text = entry.get("text")
-            if not isinstance(time_str, str) or not isinstance(text, str) or not text.strip():
-                continue
-            target = find_matching_slot(time_str, now_local, TOLERANCE_MINUTES)
-            if not target:
-                continue
-            if DAY_NAMES[target.weekday()] != day_name:
-                continue
-            key = f"weekly:{target.strftime('%Y-%m-%d')}:{time_str}"
-            if key in state["published_keys"]:
-                continue
-            send_telegram_both(text)
-            state["published_keys"].append(key)
-            published_text = text
-            log(f"published weekly {day_name} {time_str}")
+        key = f"weekly:{target.strftime('%Y-%m-%d')}:{time_str}"
+        if key in state["published_keys"]:
+            continue
+        send_telegram_both(text)
+        state["published_keys"].append(key)
+        published_text = text
+        log(f"published weekly {today_day} {time_str}")
 
     if published_text is not None:
         site_data["weekly"] = published_text
